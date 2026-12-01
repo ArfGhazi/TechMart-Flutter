@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -19,6 +20,8 @@ class RegisterController extends GetxController {
 
   final AuthService _authService = Get.find<AuthService>();
 
+  String destination = Routes.HOME;
+
   @override
   void onInit() {
     super.onInit();
@@ -27,6 +30,14 @@ class RegisterController extends GetxController {
     emailController = TextEditingController();
     passwordController = TextEditingController();
     confirmPasswordController = TextEditingController();
+
+    final arguments = Get.arguments;
+
+    if (arguments is String) {
+      destination = arguments;
+    } else if (arguments is Map) {
+      destination = arguments['destination'] as String? ?? Routes.HOME;
+    }
   }
 
   @override
@@ -109,17 +120,22 @@ class RegisterController extends GetxController {
 
     isLoading.value = true;
 
-    try {
-      await Future.delayed(const Duration(milliseconds: 1200));
+    final email = emailController.text.trim();
 
-      await _authService.login(
+    try {
+      await _authService.register(
         name: nameController.text.trim(),
-        email: emailController.text.trim(),
+        email: email,
+        password: passwordController.text,
       );
+
+      // Registrasi Firebase otomatis membuat sesi login.
+      // Logout sementara agar pengguna dapat login dari halaman login.
+      await _authService.logout();
 
       Get.snackbar(
         'Registrasi Berhasil 🎉',
-        'Akun kamu berhasil dibuat!',
+        'Akun berhasil dibuat. Silakan login.',
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColors.success,
         colorText: Colors.white,
@@ -129,7 +145,26 @@ class RegisterController extends GetxController {
         icon: const Icon(Icons.check_circle_outline, color: Colors.white),
       );
 
-      Get.offAllNamed(Routes.HOME);
+      Get.offNamed(
+        Routes.LOGIN,
+        arguments: {'destination': destination, 'email': email},
+      );
+    } on FirebaseAuthException catch (error) {
+      Get.snackbar(
+        'Registrasi Gagal',
+        _authService.getErrorMessage(error),
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.red.shade700,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 12,
+      );
+    } catch (error) {
+      Get.snackbar(
+        'Terjadi Kesalahan',
+        'Registrasi gagal. Silakan coba kembali.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
     } finally {
       isLoading.value = false;
     }

@@ -30,7 +30,6 @@ class LoginView extends GetView<LoginController> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header Brand Toko
                 Center(
                   child: Container(
                     padding: const EdgeInsets.all(16),
@@ -70,7 +69,6 @@ class LoginView extends GetView<LoginController> {
                 ),
                 const SizedBox(height: 32),
 
-                // Form Input Email
                 Text(
                   'Alamat Email',
                   style: TextStyle(
@@ -96,7 +94,6 @@ class LoginView extends GetView<LoginController> {
                 ),
                 const SizedBox(height: 18),
 
-                // Form Input Password
                 Text(
                   'Kata Sandi',
                   style: TextStyle(
@@ -133,7 +130,6 @@ class LoginView extends GetView<LoginController> {
                 ),
                 const SizedBox(height: 12),
 
-                // Remember Me & Forgot Password
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -160,16 +156,34 @@ class LoginView extends GetView<LoginController> {
                       ],
                     ),
                     TextButton(
-                      onPressed: () {
-                        Get.snackbar(
-                          'Lupa Kata Sandi',
-                          'Fitur reset kata sandi akan dikirim ke email terdaftar.',
-                          snackPosition: SnackPosition.BOTTOM,
-                          backgroundColor: AppColors.primary,
-                          colorText: Colors.white,
-                          margin: const EdgeInsets.all(16),
-                          borderRadius: 12,
-                        );
+                      onPressed: () async {
+                        final email = controller.emailController.text.trim();
+
+                        if (email.isEmpty ||
+                            controller.validateEmail(email) != null) {
+                          Get.snackbar(
+                            'Lupa Kata Sandi',
+                            'Masukkan alamat email yang valid terlebih dahulu.',
+                            snackPosition: SnackPosition.BOTTOM,
+                          );
+                          return;
+                        }
+
+                        // Reset password melalui Firebase.
+                        try {
+                          await controller.sendPasswordResetEmail(email);
+                          Get.snackbar(
+                            'Email Terkirim',
+                            'Instruksi reset kata sandi telah dikirim.',
+                            snackPosition: SnackPosition.BOTTOM,
+                          );
+                        } catch (_) {
+                          Get.snackbar(
+                            'Gagal',
+                            'Tidak dapat mengirim email reset kata sandi.',
+                            snackPosition: SnackPosition.BOTTOM,
+                          );
+                        }
                       },
                       child: const Text('Lupa Sandi?'),
                     ),
@@ -177,7 +191,6 @@ class LoginView extends GetView<LoginController> {
                 ),
                 const SizedBox(height: 24),
 
-                // Tombol Masuk Akun
                 Obx(
                   () => SizedBox(
                     width: double.infinity,
@@ -200,7 +213,6 @@ class LoginView extends GetView<LoginController> {
                 ),
                 const SizedBox(height: 28),
 
-                // Link ke Halaman Registrasi
                 Center(
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -215,7 +227,12 @@ class LoginView extends GetView<LoginController> {
                         ),
                       ),
                       InkWell(
-                        onTap: () => Get.toNamed(Routes.REGISTER),
+                        onTap: () {
+                          Get.toNamed(
+                            Routes.REGISTER,
+                            arguments: {'destination': controller.destination},
+                          );
+                        },
                         child: const Text(
                           'Daftar Sekarang',
                           style: TextStyle(

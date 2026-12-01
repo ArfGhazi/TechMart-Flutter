@@ -1,44 +1,120 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class AuthService extends GetxService {
-  static const String _isLoggedInKey = 'is_logged_in';
-  static const String _userNameKey = 'user_name';
-  static const String _userEmailKey = 'user_email';
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  late SharedPreferences _prefs;
+  StreamSubscription<User?>? _authSubscription;
 
   final RxBool isLoggedIn = false.obs;
   final RxString userName = ''.obs;
   final RxString userEmail = ''.obs;
+  final RxString currentUserEmail = ''.obs;
+  final RxString currentUserId = ''.obs;
+
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
+
+  User? get currentUser => _auth.currentUser;
+
+  bool get isAuthenticated => _auth.currentUser != null;
 
   Future<AuthService> init() async {
-    _prefs = await SharedPreferences.getInstance();
+    _updateUser(_auth.currentUser);
 
-    isLoggedIn.value = _prefs.getBool(_isLoggedInKey) ?? false;
-    userName.value = _prefs.getString(_userNameKey) ?? '';
-    userEmail.value = _prefs.getString(_userEmailKey) ?? '';
+    _authSubscription = authStateChanges.listen(_updateUser);
 
     return this;
   }
 
-  Future<void> login({required String name, required String email}) async {
-    await _prefs.setBool(_isLoggedInKey, true);
-    await _prefs.setString(_userNameKey, name);
-    await _prefs.setString(_userEmailKey, email);
+  void _updateUser(User? user) {
+    isLoggedIn.value = user != null;
 
-    isLoggedIn.value = true;
-    userName.value = name;
-    userEmail.value = email;
+    userName.value = user?.displayName ?? user?.email?.split('@').first ?? '';
+
+    userEmail.value = user?.email ?? '';
+    currentUserEmail.value = user?.email ?? '';
+    currentUserId.value = user?.uid ?? '';
+  }
+
+  Future<UserCredential> register({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final credential = await _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+
+    await credential.user?.updateDisplayName(name.trim());
+    await credential.user?.reload();
+
+    _updateUser(_auth.currentUser);
+
+    return credential;
+  }
+
+  Future<UserCredential> login({
+    required String email,
+    required String password,
+  }) async {
+    final credential = await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+
+    _updateUser(credential.user);
+
+    return credential;
   }
 
   Future<void> logout() async {
-    await _prefs.setBool(_isLoggedInKey, false);
-    await _prefs.remove(_userNameKey);
-    await _prefs.remove(_userEmailKey);
+    await _auth.signOut();
 
-    isLoggedIn.value = false;
-    userName.value = '';
-    userEmail.value = '';
+    _updateUser(null);
+  }
+
+  Future<void> sendPasswordResetEmail({required String email}) async {
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
+  String getErrorMessage(FirebaseAuthException error) {
+    switch (error.code) {
+      case 'user-not-found':
+        return 'Akun dengan email tersebut tidak ditemukan.';
+
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Email atau kata sandi salah.';
+
+      case 'email-already-in-use':
+        return 'Email sudah digunakan.';
+
+      case 'invalid-email':
+        return 'Format email tidak valid.';
+
+      case 'weak-password':
+        return 'Kata sandi terlalu lemah.';
+
+      case 'too-many-requests':
+        return 'Terlalu banyak percobaan. Coba lagi nanti.';
+
+      case 'network-request-failed':
+        return 'Periksa koneksi internet kamu.';
+
+      case 'operation-not-allowed':
+        return 'Metode autentikasi belum diaktifkan di Firebase.';
+
+      default:
+        return error.message ?? 'Terjadi kesalahan autentikasi.';
+    }
+  }
+
+  @override
+  void onClose() {
+    _authSubscription?.cancel();
+    super.onClose();
   }
 }

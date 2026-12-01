@@ -67,7 +67,7 @@ class HomeBinding extends Bindings {
 
     // Home Controller
     if (!Get.isRegistered<HomeController>()) {
-      Get.lazyPut<HomeController>(() => HomeController());
+      Get.put<HomeController>(HomeController());
     }
   }
 }

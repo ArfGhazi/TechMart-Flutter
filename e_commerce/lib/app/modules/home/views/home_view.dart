@@ -1,14 +1,59 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:e_commerce/app/data/local/auth_service.dart';
 import 'package:e_commerce/app/data/local/storage_service.dart';
 import 'package:e_commerce/app/modules/home/widgets/product_card_shimmer.dart';
+import 'package:e_commerce/app/routes/app_pages.dart';
 
 import '../controllers/home_controller.dart';
 import 'components/product_card.dart';
 
 class HomeView extends GetView<HomeController> {
   const HomeView({super.key});
+
+  Future<void> _confirmLogout() async {
+    final confirmed = await Get.dialog<bool>(
+      AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Apakah kamu yakin ingin keluar dari akun?'),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Get.back(result: true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await Get.find<AuthService>().logout();
+
+      Get.offAllNamed(Routes.LOGIN);
+
+      Get.snackbar(
+        'Logout Berhasil',
+        'Kamu berhasil keluar dari akun.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } catch (error) {
+      Get.snackbar(
+        'Logout Gagal',
+        'Terjadi kesalahan saat keluar dari akun.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +80,7 @@ class HomeView extends GetView<HomeController> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Ganti Tema',
             onPressed: () {
               Get.find<StorageService>().toggleTheme();
             },
@@ -67,6 +113,7 @@ class HomeView extends GetView<HomeController> {
               alignment: Alignment.center,
               children: [
                 IconButton(
+                  tooltip: 'Cart',
                   onPressed: () => Get.toNamed('/cart'),
                   icon: const Icon(Icons.shopping_bag_outlined),
                 ),
@@ -79,10 +126,14 @@ class HomeView extends GetView<HomeController> {
               ],
             );
           }),
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: _confirmLogout,
+            icon: const Icon(Icons.logout_rounded, color: Colors.red),
+          ),
         ],
       ),
 
-      // BODY
       body: RefreshIndicator(
         onRefresh: controller.fetchProducts,
         child: SingleChildScrollView(
@@ -91,7 +142,6 @@ class HomeView extends GetView<HomeController> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // SEARCH BAR
               TextField(
                 onChanged: controller.updateSearch,
                 decoration: InputDecoration(
@@ -107,7 +157,6 @@ class HomeView extends GetView<HomeController> {
 
               const SizedBox(height: 22),
 
-              // PROMO BANNER
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -165,7 +214,6 @@ class HomeView extends GetView<HomeController> {
 
               const SizedBox(height: 24),
 
-              // CATEGORY TITLE
               const Text(
                 'Categories',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -173,7 +221,6 @@ class HomeView extends GetView<HomeController> {
 
               const SizedBox(height: 12),
 
-              // CATEGORY FILTER
               Obx(() {
                 final selectedCategory = controller.selectedCategory.value;
 
@@ -206,7 +253,6 @@ class HomeView extends GetView<HomeController> {
 
               const SizedBox(height: 24),
 
-              // PRODUCT TITLE
               const Text(
                 'Explore Products',
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
@@ -214,7 +260,6 @@ class HomeView extends GetView<HomeController> {
 
               const SizedBox(height: 16),
 
-              // PRODUCT GRID
               Obx(() {
                 if (controller.isLoading.value && controller.products.isEmpty) {
                   return const ProductGridShimmer(itemCount: 4);
@@ -285,13 +330,9 @@ class HomeView extends GetView<HomeController> {
                             rating: product.rating,
                             imageUrl: product.imageUrl,
                             isFavorite: isFavorite,
-
-                            // OPEN DETAIL
                             onTap: () {
                               controller.openDetail(product);
                             },
-
-                            // ADD TO CART
                             onAddToCart: () {
                               controller.cartController.addItem(
                                 product: product,
@@ -299,8 +340,6 @@ class HomeView extends GetView<HomeController> {
                                 size: 'Default',
                               );
                             },
-
-                            // WISHLIST
                             onToggleFavorite: () {
                               controller.toggleFavorite(product.id);
                             },

@@ -1,7 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import 'package:e_commerce/app/core/theme/app_colors.dart';
 import 'package:e_commerce/app/data/local/auth_service.dart';
 import 'package:e_commerce/app/routes/app_pages.dart';
 
@@ -13,8 +13,11 @@ class LoginController extends GetxController {
 
   final isPasswordHidden = true.obs;
   final isLoading = false.obs;
+  final isResetLoading = false.obs;
 
   final AuthService _authService = Get.find<AuthService>();
+
+  String destination = Routes.HOME;
 
   @override
   void onInit() {
@@ -22,6 +25,19 @@ class LoginController extends GetxController {
 
     emailController = TextEditingController();
     passwordController = TextEditingController();
+
+    final arguments = Get.arguments;
+
+    if (arguments is String) {
+      destination = arguments;
+    } else if (arguments is Map) {
+      destination = arguments['destination'] as String? ?? Routes.HOME;
+
+      final email = arguments['email'] as String?;
+      if (email != null) {
+        emailController.text = email;
+      }
+    }
   }
 
   @override
@@ -60,46 +76,89 @@ class LoginController extends GetxController {
       return 'Kata sandi minimal 6 karakter';
     }
 
-    if (!RegExp(r'[0-9]').hasMatch(value)) {
-      return 'Kata sandi harus mengandung minimal 1 angka';
-    }
-
     return null;
   }
 
   Future<void> login() async {
-    if (!formKey.currentState!.validate()) {
-      return;
-    }
+    if (!formKey.currentState!.validate()) return;
 
     isLoading.value = true;
 
     try {
-      await Future.delayed(const Duration(milliseconds: 1200));
-
-      final email = emailController.text.trim();
-
-      await _authService.login(name: email.split('@').first, email: email);
-
-      Get.snackbar(
-        'Login Berhasil 🎉',
-        'Selamat datang kembali!',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: AppColors.success,
-        colorText: Colors.white,
-        margin: const EdgeInsets.all(16),
-        borderRadius: 12,
-        duration: const Duration(seconds: 3),
-        icon: const Icon(Icons.check_circle_outline, color: Colors.white),
+      await _authService.login(
+        email: emailController.text.trim(),
+        password: passwordController.text,
       );
 
-      final destination = Get.arguments is String
-          ? Get.arguments as String
-          : Routes.HOME;
+      Get.snackbar(
+        'Login Berhasil',
+        'Selamat datang kembali!',
+        snackPosition: SnackPosition.BOTTOM,
+      );
 
       Get.offAllNamed(destination);
+    } on FirebaseAuthException catch (error) {
+      Get.snackbar(
+        'Login Gagal',
+        _authService.getErrorMessage(error),
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } catch (error) {
+      Get.snackbar(
+        'Terjadi Kesalahan',
+        'Tidak dapat melakukan login. Silakan coba lagi.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    final trimmedEmail = email.trim();
+
+    if (trimmedEmail.isEmpty) {
+      Get.snackbar(
+        'Email Kosong',
+        'Masukkan alamat email terlebih dahulu.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+      return;
+    }
+
+    if (validateEmail(trimmedEmail) != null) {
+      Get.snackbar(
+        'Email Tidak Valid',
+        'Masukkan alamat email dengan format yang benar.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+      return;
+    }
+
+    isResetLoading.value = true;
+
+    try {
+      await _authService.sendPasswordResetEmail(email: trimmedEmail);
+
+      Get.snackbar(
+        'Email Terkirim',
+        'Silakan cek email untuk mengatur ulang kata sandi.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } on FirebaseAuthException catch (error) {
+      Get.snackbar(
+        'Gagal Mengirim Email',
+        _authService.getErrorMessage(error),
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } catch (error) {
+      Get.snackbar(
+        'Terjadi Kesalahan',
+        'Gagal mengirim email reset password.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } finally {
+      isResetLoading.value = false;
     }
   }
 }
