@@ -1,6 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 import 'app/bindings/initial_binding.dart';
 import 'app/core/theme/app_theme.dart';
@@ -13,7 +15,11 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Inisialisasi Firebase sebelum menggunakan FirebaseAuth.
+  // Inisialisasi locale Indonesia untuk format tanggal.
+  await initializeDateFormatting('id_ID', null);
+  Intl.defaultLocale = 'id_ID';
+
+  // Inisialisasi Firebase sebelum menggunakan FirebaseAuth dan Firestore.
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Inisialisasi SharedPreferences dan Hive CE.

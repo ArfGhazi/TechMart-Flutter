@@ -1,44 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 
 import 'package:e_commerce/app/core/theme/app_colors.dart';
 import 'package:e_commerce/app/routes/app_pages.dart';
 
-import '../../../data/models/order_model.dart';
+import '../../../data/models/firestore_order_model.dart';
 import '../controllers/orders_controller.dart';
 
 class OrdersView extends GetView<OrdersController> {
   const OrdersView({super.key});
 
   String formatRupiah(int value) {
-    final number = value.toString();
-
-    return 'Rp ${number.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (match) => '${match[1]}.')}';
+    return NumberFormat.currency(
+      locale: 'id_ID',
+      symbol: 'Rp ',
+      decimalDigits: 0,
+    ).format(value);
   }
 
   String formatDate(DateTime date) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'Mei',
-      'Jun',
-      'Jul',
-      'Agu',
-      'Sep',
-      'Okt',
-      'Nov',
-      'Des',
-    ];
-
-    final day = date.day.toString().padLeft(2, '0');
-    final month = months[date.month - 1];
-    final year = date.year;
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-
-    return '$day $month $year, $hour:$minute';
+    return DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(date);
   }
 
   Color getStatusColor(String status) {
@@ -137,58 +119,45 @@ class OrdersView extends GetView<OrdersController> {
 
           const SizedBox(height: 12),
 
-          // Daftar pesanan dari Hive.
+          // Daftar pesanan real-time dari Firestore.
           Expanded(
             child: Obx(() {
+              if (controller.isLoading.value) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              if (controller.errorMessage.value.isNotEmpty) {
+                return _buildMessageState(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Gagal Memuat Pesanan',
+                  message: controller.errorMessage.value,
+                  isDark: isDark,
+                  action: ElevatedButton.icon(
+                    onPressed: controller.listenToOrders,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Coba Lagi'),
+                  ),
+                );
+              }
+
               final filteredOrders = controller.filteredOrders;
 
               if (filteredOrders.isEmpty) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.receipt_long_outlined,
-                          size: 72,
-                          color: isDark
-                              ? AppColors.darkTextMuted
-                              : AppColors.lightTextMuted,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          controller.selectedStatus.value == 'Semua'
-                              ? 'Belum Ada Pesanan'
-                              : 'Tidak Ada Pesanan ${controller.selectedStatus.value}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.lightTextPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Pesanan yang berhasil dibuat akan muncul di sini.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: isDark
-                                ? AppColors.darkTextSecondary
-                                : AppColors.lightTextSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        ElevatedButton.icon(
-                          onPressed: () => Get.offAllNamed(Routes.HOME),
-                          icon: const Icon(Icons.storefront_outlined),
-                          label: const Text('Mulai Belanja'),
-                        ),
-                      ],
-                    ),
+                final isAll = controller.selectedStatus.value == 'Semua';
+
+                return _buildMessageState(
+                  icon: Icons.receipt_long_outlined,
+                  title: isAll
+                      ? 'Belum Ada Pesanan'
+                      : 'Tidak Ada Pesanan ${controller.selectedStatus.value}',
+                  message: isAll
+                      ? 'Pesanan yang berhasil dibuat akan muncul di sini.'
+                      : 'Belum ada pesanan dengan status ini.',
+                  isDark: isDark,
+                  action: ElevatedButton.icon(
+                    onPressed: () => Get.offAllNamed(Routes.HOME),
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: const Text('Mulai Belanja'),
                   ),
                 );
               }
@@ -211,13 +180,69 @@ class OrdersView extends GetView<OrdersController> {
     );
   }
 
-  Widget _buildOrderCard({required OrderModel order, required bool isDark}) {
+  Widget _buildMessageState({
+    required IconData icon,
+    required String title,
+    required String message,
+    required bool isDark,
+    required Widget action,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 72,
+              color: isDark
+                  ? AppColors.darkTextMuted
+                  : AppColors.lightTextMuted,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: isDark
+                    ? AppColors.darkTextPrimary
+                    : AppColors.lightTextPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.lightTextSecondary,
+              ),
+            ),
+            const SizedBox(height: 20),
+            action,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOrderCard({
+    required FirestoreOrderModel order,
+    required bool isDark,
+  }) {
     final statusColor = getStatusColor(order.status);
-    final firstItem = order.items.first;
+
     final totalQuantity = order.items.fold<int>(
       0,
       (total, item) => total + item.quantity,
     );
+
+    final firstItem = order.items.isNotEmpty ? order.items.first : null;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -291,57 +316,60 @@ class OrdersView extends GetView<OrdersController> {
           const Divider(height: 20),
 
           // Produk pertama dalam pesanan.
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  color: isDark
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFF1F5F9),
-                  child: Image.network(
-                    firstItem.product.imageUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return const Icon(Icons.image_not_supported_outlined);
-                    },
+          if (firstItem != null)
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    color: isDark
+                        ? const Color(0xFF1E293B)
+                        : const Color(0xFFF1F5F9),
+                    child: Image.network(
+                      firstItem.imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        return const Icon(Icons.image_not_supported_outlined);
+                      },
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      firstItem.product.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: isDark
-                            ? AppColors.darkTextPrimary
-                            : AppColors.lightTextPrimary,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        firstItem.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: isDark
+                              ? AppColors.darkTextPrimary
+                              : AppColors.lightTextPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${order.items.length > 1 ? '+${order.items.length - 1} produk lainnya • ' : ''}$totalQuantity Barang',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.lightTextSecondary,
+                      const SizedBox(height: 4),
+                      Text(
+                        '${order.items.length > 1 ? '+${order.items.length - 1} produk lainnya • ' : ''}$totalQuantity Barang',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark
+                              ? AppColors.darkTextSecondary
+                              : AppColors.lightTextSecondary,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            )
+          else
+            const Text('Detail produk tidak tersedia.'),
 
           const SizedBox(height: 14),
 

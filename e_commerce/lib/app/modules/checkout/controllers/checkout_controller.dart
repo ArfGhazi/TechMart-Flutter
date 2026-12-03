@@ -1,14 +1,17 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../data/local/order_local_datasource.dart';
-import '../../../data/models/order_model.dart';
+import '../../../data/local/auth_service.dart';
+import '../../../data/models/firestore_order_model.dart';
+import '../../../data/models/order_item_model.dart';
 import '../../cart/controllers/cart_controller.dart';
 import '../../../routes/app_pages.dart';
 
 class CheckoutController extends GetxController {
   final CartController cartController = Get.find<CartController>();
-  final OrderLocalDataSource orderDataSource = Get.find<OrderLocalDataSource>();
+  final AuthService authService = Get.find<AuthService>();
+  final FirebaseFirestore firestore = FirebaseFirestore.instance;
 
   final formKey = GlobalKey<FormState>();
 
@@ -169,18 +172,30 @@ class CheckoutController extends GetxController {
       return;
     }
 
+    final userId = authService.currentUserId.value;
+
+    if (userId.isEmpty || authService.currentUser == null) {
+      Get.snackbar(
+        'Login Diperlukan',
+        'Silakan login kembali sebelum melakukan checkout.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+      return;
+    }
+
     isLoading.value = true;
 
     try {
-      final now = DateTime.now();
+      final orderReference = firestore.collection('orders').doc();
 
-      final order = OrderModel(
-        id: 'ORD-${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.microsecondsSinceEpoch}',
-        createdAt: now,
+      final order = FirestoreOrderModel(
+        id: orderReference.id,
+        userId: userId,
+        createdAt: DateTime.now(),
         customerName: nameController.text.trim(),
         phone: phoneController.text.trim(),
         address: addressController.text.trim(),
-        items: cartController.items.map((item) => item.copyWith()).toList(),
+        items: cartController.items.map(OrderItemModel.fromCartItem).toList(),
         courier: selectedCourier.value,
         paymentMethod: paymentMethod,
         subtotal: subtotal,
@@ -190,26 +205,32 @@ class CheckoutController extends GetxController {
         total: total,
       );
 
-      await orderDataSource.saveOrder(order);
+      await orderReference.set(order.toMap());
+
       await cartController.clearCart();
 
-      Get.defaultDialog(
-        title: 'Pesanan Berhasil! 🎉',
-        titleStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        middleText: 'Terima kasih! Pesanan ${order.id} berhasil disimpan.',
-        textConfirm: 'Lihat Riwayat Pesanan',
-        confirmTextColor: Colors.white,
-        buttonColor: const Color(0xFF4F46E5),
-        barrierDismissible: false,
-        onConfirm: () {
-          Get.back();
-          Get.offAllNamed(Routes.ORDERS);
-        },
+      Get.snackbar(
+        'Pesanan Berhasil!',
+        'Pesanan berhasil disimpan ke database.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+      );
+
+      Get.offAllNamed(Routes.ORDERS);
+    } on FirebaseException catch (error) {
+      Get.snackbar(
+        'Checkout Gagal',
+        error.code == 'permission-denied'
+            ? 'Akses database ditolak. Periksa Security Rules Firestore.'
+            : 'Pesanan belum berhasil disimpan. Silakan coba lagi.',
+        snackPosition: SnackPosition.BOTTOM,
       );
     } catch (error) {
       Get.snackbar(
         'Checkout Gagal',
-        'Pesanan belum berhasil disimpan. Silakan coba lagi.',
+        'Terjadi kesalahan saat menyimpan pesanan. Silakan coba lagi.',
         snackPosition: SnackPosition.BOTTOM,
       );
     } finally {
