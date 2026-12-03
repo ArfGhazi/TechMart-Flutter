@@ -10,22 +10,30 @@ class CartController extends GetxController {
   final CartLocalDataSource _cartDataSource;
 
   final RxList<CartItemModel> items = <CartItemModel>[].obs;
+  final RxSet<String> selectedItemIds = <String>{}.obs;
 
   int get totalItems => items.fold(0, (sum, item) => sum + item.quantity);
 
-  double get subtotal => items.fold(0.0, (sum, item) => sum + item.totalPrice);
+  List<CartItemModel> get selectedItems =>
+      items.where((item) => selectedItemIds.contains(item.id)).toList();
 
-  double get tax => subtotal * 0.11;
+  int get selectedItemCount =>
+      selectedItems.fold(0, (sum, item) => sum + item.quantity);
 
-  double get shippingFee {
-    if (items.isEmpty || subtotal >= 2000000) {
-      return 0;
-    }
+  bool get isAllSelected =>
+      items.isNotEmpty && selectedItemIds.length == items.length;
 
+  int get subtotal =>
+      selectedItems.fold(0, (sum, item) => sum + item.totalPrice);
+
+  int get tax => (subtotal * 0.11).round();
+
+  int get shippingFee {
+    if (selectedItems.isEmpty || subtotal >= 2000000) return 0;
     return 25000;
   }
 
-  double get total => subtotal + tax + shippingFee;
+  int get total => subtotal + tax + shippingFee;
 
   @override
   void onInit() {
@@ -35,6 +43,23 @@ class CartController extends GetxController {
 
   Future<void> loadCart() async {
     items.assignAll(_cartDataSource.getCartItems());
+    selectedItemIds.addAll(items.map((item) => item.id));
+  }
+
+  void toggleSelectItem(String itemId, bool selected) {
+    if (selected) {
+      selectedItemIds.add(itemId);
+    } else {
+      selectedItemIds.remove(itemId);
+    }
+  }
+
+  void toggleSelectAll(bool selected) {
+    if (selected) {
+      selectedItemIds.addAll(items.map((item) => item.id));
+    } else {
+      selectedItemIds.clear();
+    }
   }
 
   Future<void> addItem({
@@ -53,6 +78,7 @@ class CartController extends GetxController {
 
       items[index] = updatedItem;
       await _cartDataSource.saveCartItem(updatedItem);
+      selectedItemIds.add(updatedItem.id);
     } else {
       final newItem = CartItemModel(
         product: product,
@@ -61,6 +87,7 @@ class CartController extends GetxController {
       );
 
       items.add(newItem);
+      selectedItemIds.add(newItem.id);
       await _cartDataSource.saveCartItem(newItem);
     }
 
@@ -73,7 +100,6 @@ class CartController extends GetxController {
 
   Future<void> increaseQuantity(String itemId) async {
     final index = items.indexWhere((item) => item.id == itemId);
-
     if (index == -1) return;
 
     final updatedItem = items[index].copyWith(
@@ -86,7 +112,6 @@ class CartController extends GetxController {
 
   Future<void> decreaseQuantity(String itemId) async {
     final index = items.indexWhere((item) => item.id == itemId);
-
     if (index == -1) return;
 
     final currentItem = items[index];
@@ -99,18 +124,30 @@ class CartController extends GetxController {
       items[index] = updatedItem;
       await _cartDataSource.saveCartItem(updatedItem);
     } else {
-      items.removeAt(index);
-      await _cartDataSource.removeCartItem(itemId);
+      await removeItem(itemId);
     }
   }
 
   Future<void> removeItem(String itemId) async {
     items.removeWhere((item) => item.id == itemId);
+    selectedItemIds.remove(itemId);
     await _cartDataSource.removeCartItem(itemId);
+  }
+
+  Future<void> removeSelectedItemsAsync() async {
+    final ids = selectedItemIds.toList();
+
+    for (final id in ids) {
+      await _cartDataSource.removeCartItem(id);
+    }
+
+    items.removeWhere((item) => ids.contains(item.id));
+    selectedItemIds.clear();
   }
 
   Future<void> clearCart() async {
     items.clear();
+    selectedItemIds.clear();
     await _cartDataSource.clearCart();
   }
 }

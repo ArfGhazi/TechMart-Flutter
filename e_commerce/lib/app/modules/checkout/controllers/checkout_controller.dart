@@ -5,8 +5,8 @@ import 'package:get/get.dart';
 import '../../../data/local/auth_service.dart';
 import '../../../data/models/firestore_order_model.dart';
 import '../../../data/models/order_item_model.dart';
-import '../../cart/controllers/cart_controller.dart';
 import '../../../routes/app_pages.dart';
+import '../../cart/controllers/cart_controller.dart';
 
 class CheckoutController extends GetxController {
   final CartController cartController = Get.find<CartController>();
@@ -35,7 +35,6 @@ class CheckoutController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-
     nameController = TextEditingController();
     phoneController = TextEditingController();
     addressController = TextEditingController();
@@ -48,11 +47,10 @@ class CheckoutController extends GetxController {
     phoneController.dispose();
     addressController.dispose();
     couponController.dispose();
-
     super.onClose();
   }
 
-  int get subtotal => cartController.subtotal.round();
+  int get subtotal => cartController.subtotal;
 
   int get tax => (subtotal * 0.11).round();
 
@@ -70,11 +68,9 @@ class CheckoutController extends GetxController {
     if (value == null || value.trim().isEmpty) {
       return 'Nama penerima wajib diisi';
     }
-
     if (value.trim().length < 3) {
       return 'Nama minimal 3 karakter';
     }
-
     return null;
   }
 
@@ -84,13 +80,11 @@ class CheckoutController extends GetxController {
     }
 
     final phone = value.replaceAll(RegExp(r'[\s-]'), '');
-
     final phoneRegex = RegExp(r'^(?:\+62|62|0)8[1-9][0-9]{6,11}$');
 
     if (!phoneRegex.hasMatch(phone)) {
       return 'Format nomor WhatsApp tidak valid';
     }
-
     return null;
   }
 
@@ -98,20 +92,16 @@ class CheckoutController extends GetxController {
     if (value == null || value.trim().isEmpty) {
       return 'Alamat lengkap wajib diisi';
     }
-
     if (value.trim().length < 15) {
       return 'Masukkan alamat yang lebih lengkap';
     }
-
     return null;
   }
 
   void changeCourier(String? courier) {
-    if (courier == null || !courierFees.containsKey(courier)) {
-      return;
+    if (courier != null && courierFees.containsKey(courier)) {
+      selectedCourier.value = courier;
     }
-
-    selectedCourier.value = courier;
   }
 
   void changePaymentMethod(int? method) {
@@ -159,18 +149,18 @@ class CheckoutController extends GetxController {
   Future<void> submitOrder() async {
     if (isLoading.value) return;
 
-    if (cartController.items.isEmpty) {
+    final selectedItems = cartController.selectedItems;
+
+    if (selectedItems.isEmpty) {
       Get.snackbar(
-        'Keranjang Kosong',
-        'Tambahkan produk sebelum melakukan checkout.',
+        'Belum Ada Produk Dipilih',
+        'Pilih minimal satu produk untuk checkout.',
         snackPosition: SnackPosition.BOTTOM,
       );
       return;
     }
 
-    if (!formKey.currentState!.validate()) {
-      return;
-    }
+    if (!formKey.currentState!.validate()) return;
 
     final userId = authService.currentUserId.value;
 
@@ -195,7 +185,7 @@ class CheckoutController extends GetxController {
         customerName: nameController.text.trim(),
         phone: phoneController.text.trim(),
         address: addressController.text.trim(),
-        items: cartController.items.map(OrderItemModel.fromCartItem).toList(),
+        items: selectedItems.map(OrderItemModel.fromCartItem).toList(),
         courier: selectedCourier.value,
         paymentMethod: paymentMethod,
         subtotal: subtotal,
@@ -207,7 +197,8 @@ class CheckoutController extends GetxController {
 
       await orderReference.set(order.toMap());
 
-      await cartController.clearCart();
+      // Hanya item terpilih yang dihapus setelah Firestore berhasil.
+      await cartController.removeSelectedItemsAsync();
 
       Get.snackbar(
         'Pesanan Berhasil!',
@@ -227,7 +218,7 @@ class CheckoutController extends GetxController {
             : 'Pesanan belum berhasil disimpan. Silakan coba lagi.',
         snackPosition: SnackPosition.BOTTOM,
       );
-    } catch (error) {
+    } catch (_) {
       Get.snackbar(
         'Checkout Gagal',
         'Terjadi kesalahan saat menyimpan pesanan. Silakan coba lagi.',

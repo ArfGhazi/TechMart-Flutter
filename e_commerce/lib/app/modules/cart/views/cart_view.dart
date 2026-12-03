@@ -15,7 +15,6 @@ class CartView extends GetView<CartController> {
 
     for (int i = 0; i < number.length; i++) {
       result.write(number[i]);
-
       final remaining = number.length - i - 1;
 
       if (remaining > 0 && remaining % 3 == 0) {
@@ -24,6 +23,31 @@ class CartView extends GetView<CartController> {
     }
 
     return 'Rp ${result.toString()}';
+  }
+
+  Future<bool> _confirmDelete(String title) async {
+    final result = await Get.dialog<bool>(
+      AlertDialog(
+        title: const Text('Konfirmasi Hapus'),
+        content: Text(title),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Get.back(result: true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    return result == true;
   }
 
   @override
@@ -45,34 +69,27 @@ class CartView extends GetView<CartController> {
         actions: [
           Obx(
             () => IconButton(
-              tooltip: 'Kosongkan Keranjang',
+              tooltip: 'Hapus item terpilih',
               icon: const Icon(
                 Icons.delete_sweep_outlined,
                 color: AppColors.error,
               ),
-              onPressed: controller.items.isEmpty
+              onPressed: controller.selectedItemIds.isEmpty
                   ? null
-                  : () {
-                      Get.defaultDialog(
-                        title: 'Kosongkan Keranjang',
-                        middleText: 'Yakin ingin menghapus seluruh belanjaan?',
-                        textConfirm: 'Hapus',
-                        textCancel: 'Batal',
-                        confirmTextColor: Colors.white,
-                        buttonColor: AppColors.error,
-                        onConfirm: () {
-                          controller.clearCart();
-                          Get.back();
-                        },
+                  : () async {
+                      final confirmed = await _confirmDelete(
+                        'Hapus semua produk yang dipilih?',
                       );
+
+                      if (confirmed) {
+                        await controller.removeSelectedItemsAsync();
+                      }
                     },
             ),
           ),
           const SizedBox(width: 8),
         ],
       ),
-
-      // CART BODY
       body: Obx(() {
         if (controller.items.isEmpty) {
           return Center(
@@ -94,14 +111,7 @@ class CartView extends GetView<CartController> {
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    'Yuk, temukan produk favoritmu!',
-                    style: TextStyle(
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.lightTextSecondary,
-                    ),
-                  ),
+                  const Text('Yuk, temukan produk favoritmu!'),
                   const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: () => Get.back(),
@@ -113,166 +123,184 @@ class CartView extends GetView<CartController> {
           );
         }
 
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: controller.items.length,
-          separatorBuilder: (_, index) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final item = controller.items[index];
-            final product = item.product;
-
-            return Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-                ),
+        return Column(
+          children: [
+            CheckboxListTile(
+              value: controller.isAllSelected,
+              onChanged: (value) => controller.toggleSelectAll(value ?? false),
+              title: const Text(
+                'Pilih Semua',
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
-              child: Row(
-                children: [
-                  // PRODUCT IMAGE
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      width: 80,
-                      height: 80,
-                      color: isDark
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFF1F5F9),
-                      child: product.imageUrl.isEmpty
-                          ? const Icon(
-                              Icons.image_not_supported_outlined,
-                              size: 35,
-                            )
-                          : Image.network(
-                              product.imageUrl,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) {
-                                return const Icon(
-                                  Icons.broken_image_outlined,
-                                  size: 35,
-                                );
-                              },
-                            ),
+              controlAffinity: ListTileControlAffinity.leading,
+              secondary: Text(
+                '${controller.selectedItemIds.length}/${controller.items.length}',
+                style: const TextStyle(color: Colors.grey),
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.all(16),
+                itemCount: controller.items.length,
+                separatorBuilder: (_, index) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final item = controller.items[index];
+                  final product = item.product;
+                  final selected = controller.selectedItemIds.contains(item.id);
+
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isDark
+                            ? AppColors.darkBorder
+                            : AppColors.lightBorder,
+                      ),
                     ),
-                  ),
-
-                  const SizedBox(width: 14),
-
-                  // PRODUCT INFORMATION
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          product.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
+                        Checkbox(
+                          value: selected,
+                          onChanged: (value) {
+                            controller.toggleSelectItem(
+                              item.id,
+                              value ?? false,
+                            );
+                          },
+                        ),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 72,
+                            height: 82,
                             color: isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.lightTextPrimary,
+                                ? const Color(0xFF1E293B)
+                                : const Color(0xFFF1F5F9),
+                            child: product.imageUrl.isEmpty
+                                ? const Icon(
+                                    Icons.image_not_supported_outlined,
+                                    size: 30,
+                                  )
+                                : Image.network(
+                                    product.imageUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, error, stackTrace) =>
+                                        const Icon(
+                                          Icons.broken_image_outlined,
+                                          size: 30,
+                                        ),
+                                  ),
                           ),
                         ),
-
-                        const SizedBox(height: 6),
-
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withAlpha(20),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'Size ${item.size}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 7),
-
-                        Text(
-                          formatRupiah(product.price),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primary,
-                          ),
-                        ),
-
-                        const SizedBox(height: 8),
-
-                        // QUANTITY CONTROLS
-                        Row(
-                          children: [
-                            _quantityButton(
-                              icon: Icons.remove_rounded,
-                              onTap: () {
-                                controller.decreaseQuantity(item.id);
-                              },
-                              isDark: isDark,
-                            ),
-
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                '${item.quantity}',
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                product.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
+                                  fontSize: 13,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 14,
                                 ),
                               ),
-                            ),
+                              const SizedBox(height: 5),
+                              Text(
+                                'Size ${item.size}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                formatRupiah(product.price),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 7),
+                              Row(
+                                children: [
+                                  _quantityButton(
+                                    icon: Icons.remove_rounded,
+                                    isDark: isDark,
+                                    onTap: () async {
+                                      if (item.quantity == 1) {
+                                        final confirmed = await _confirmDelete(
+                                          'Hapus ${product.title} dari keranjang?',
+                                        );
 
-                            _quantityButton(
-                              icon: Icons.add_rounded,
-                              onTap: () {
-                                controller.increaseQuantity(item.id);
-                              },
-                              isDark: isDark,
-                            ),
-                          ],
+                                        if (confirmed) {
+                                          await controller.removeItem(item.id);
+                                        }
+                                      } else {
+                                        await controller.decreaseQuantity(
+                                          item.id,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Text(
+                                      '${item.quantity}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  _quantityButton(
+                                    icon: Icons.add_rounded,
+                                    isDark: isDark,
+                                    onTap: () =>
+                                        controller.increaseQuantity(item.id),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Hapus Produk',
+                          onPressed: () async {
+                            final confirmed = await _confirmDelete(
+                              'Hapus ${product.title} dari keranjang?',
+                            );
+
+                            if (confirmed) {
+                              await controller.removeItem(item.id);
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.error,
+                          ),
                         ),
                       ],
                     ),
-                  ),
-
-                  // REMOVE BUTTON
-                  IconButton(
-                    tooltip: 'Hapus Produk',
-                    onPressed: () {
-                      controller.removeItem(item.id);
-                    },
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: AppColors.error,
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         );
       }),
-
-      // BOTTOM SUMMARY
       bottomNavigationBar: Obx(() {
         if (controller.items.isEmpty) {
           return const SizedBox.shrink();
         }
+
+        final hasSelected = controller.selectedItems.isNotEmpty;
 
         return Container(
           padding: const EdgeInsets.all(16),
@@ -291,25 +319,24 @@ class CartView extends GetView<CartController> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // SUBTOTAL
+                _summaryRow(
+                  title: 'Item dipilih',
+                  value: '${controller.selectedItemCount}',
+                  isDark: isDark,
+                ),
+                const SizedBox(height: 8),
                 _summaryRow(
                   title: 'Subtotal',
                   value: formatRupiah(controller.subtotal),
                   isDark: isDark,
                 ),
-
                 const SizedBox(height: 8),
-
-                // TAX
                 _summaryRow(
                   title: 'PPN (11%)',
                   value: formatRupiah(controller.tax),
                   isDark: isDark,
                 ),
-
                 const SizedBox(height: 8),
-
-                // SHIPPING
                 _summaryRow(
                   title: 'Ongkos Kirim',
                   value: controller.shippingFee == 0
@@ -320,10 +347,7 @@ class CartView extends GetView<CartController> {
                       ? AppColors.success
                       : null,
                 ),
-
                 const Divider(height: 22),
-
-                // TOTAL
                 _summaryRow(
                   title: 'Total Pembayaran',
                   value: formatRupiah(controller.total),
@@ -331,10 +355,7 @@ class CartView extends GetView<CartController> {
                   bold: true,
                   valueColor: AppColors.primary,
                 ),
-
                 const SizedBox(height: 14),
-
-                // CHECKOUT BUTTON
                 SizedBox(
                   width: double.infinity,
                   height: 52,
@@ -344,12 +365,13 @@ class CartView extends GetView<CartController> {
                       'Lanjut ke Pembayaran',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    onPressed: () {
-                      Get.toNamed(Routes.CHECKOUT);
-                    },
+                    onPressed: hasSelected
+                        ? () => Get.toNamed(Routes.CHECKOUT)
+                        : null,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: Colors.grey,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),

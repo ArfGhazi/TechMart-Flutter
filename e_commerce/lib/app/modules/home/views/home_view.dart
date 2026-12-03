@@ -38,7 +38,6 @@ class HomeView extends GetView<HomeController> {
 
     try {
       await Get.find<AuthService>().logout();
-
       Get.offAllNamed(Routes.LOGIN);
 
       Get.snackbar(
@@ -46,7 +45,7 @@ class HomeView extends GetView<HomeController> {
         'Kamu berhasil keluar dari akun.',
         snackPosition: SnackPosition.BOTTOM,
       );
-    } catch (error) {
+    } catch (_) {
       Get.snackbar(
         'Logout Gagal',
         'Terjadi kesalahan saat keluar dari akun.',
@@ -81,14 +80,11 @@ class HomeView extends GetView<HomeController> {
         actions: [
           IconButton(
             tooltip: 'Ganti Tema',
-            onPressed: () {
-              Get.find<StorageService>().toggleTheme();
-            },
+            onPressed: () => Get.find<StorageService>().toggleTheme(),
             icon: Icon(Get.isDarkMode ? Icons.light_mode : Icons.dark_mode),
           ),
           Obx(() {
-            final wishlistCount = controller.wishlistCount;
-
+            final count = controller.wishlistCount;
             return Stack(
               alignment: Alignment.center,
               children: [
@@ -97,18 +93,13 @@ class HomeView extends GetView<HomeController> {
                   onPressed: () => Get.toNamed('/wishlist'),
                   icon: const Icon(Icons.favorite_border_rounded),
                 ),
-                if (wishlistCount > 0)
-                  Positioned(
-                    right: 5,
-                    top: 5,
-                    child: _buildCountBadge(wishlistCount),
-                  ),
+                if (count > 0)
+                  Positioned(right: 5, top: 5, child: _buildCountBadge(count)),
               ],
             );
           }),
           Obx(() {
-            final cartCount = controller.cartCount;
-
+            final count = controller.cartCount;
             return Stack(
               alignment: Alignment.center,
               children: [
@@ -117,12 +108,8 @@ class HomeView extends GetView<HomeController> {
                   onPressed: () => Get.toNamed('/cart'),
                   icon: const Icon(Icons.shopping_bag_outlined),
                 ),
-                if (cartCount > 0)
-                  Positioned(
-                    right: 5,
-                    top: 5,
-                    child: _buildCountBadge(cartCount),
-                  ),
+                if (count > 0)
+                  Positioned(right: 5, top: 5, child: _buildCountBadge(count)),
               ],
             );
           }),
@@ -133,7 +120,6 @@ class HomeView extends GetView<HomeController> {
           ),
         ],
       ),
-
       body: RefreshIndicator(
         onRefresh: controller.fetchProducts,
         child: SingleChildScrollView(
@@ -142,21 +128,47 @@ class HomeView extends GetView<HomeController> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextField(
-                onChanged: controller.updateSearch,
-                decoration: InputDecoration(
-                  hintText: 'Search shoes...',
-                  prefixIcon: const Icon(Icons.search),
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: controller.searchController,
+                      onChanged: controller.onSearchChanged,
+                      decoration: InputDecoration(
+                        hintText: 'Cari produk...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: Obx(
+                          () => controller.searchQuery.value.isNotEmpty
+                              ? IconButton(
+                                  tooltip: 'Hapus pencarian',
+                                  icon: const Icon(Icons.close),
+                                  onPressed: controller.clearSearch,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        filled: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF4F46E5),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: IconButton(
+                      tooltip: 'Filter dan urutkan',
+                      onPressed: controller.showSortAndFilter,
+                      icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                    ),
+                  ),
+                ],
               ),
-
               const SizedBox(height: 22),
-
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -168,9 +180,9 @@ class HomeView extends GetView<HomeController> {
                     colors: [Color(0xFF3730A3), Color(0xFF6366F1)],
                   ),
                 ),
-                child: Row(
+                child: const Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -203,7 +215,7 @@ class HomeView extends GetView<HomeController> {
                         ],
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.directions_run_rounded,
                       color: Colors.white70,
                       size: 70,
@@ -211,19 +223,13 @@ class HomeView extends GetView<HomeController> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 24),
-
               const Text(
                 'Categories',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
-
               const SizedBox(height: 12),
-
               Obx(() {
-                final selectedCategory = controller.selectedCategory.value;
-
                 return SizedBox(
                   height: 42,
                   child: ListView.separated(
@@ -232,7 +238,8 @@ class HomeView extends GetView<HomeController> {
                     separatorBuilder: (_, index) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
                       final category = controller.categories[index];
-                      final selected = selectedCategory == category;
+                      final selected =
+                          controller.selectedCategory.value == category;
 
                       return ChoiceChip(
                         label: Text(category),
@@ -242,24 +249,29 @@ class HomeView extends GetView<HomeController> {
                         labelStyle: TextStyle(
                           color: selected ? Colors.white : null,
                         ),
-                        onSelected: (_) {
-                          controller.selectCategory(category);
-                        },
+                        onSelected: (_) => controller.selectCategory(category),
                       );
                     },
                   ),
                 );
               }),
-
               const SizedBox(height: 24),
-
-              const Text(
-                'Explore Products',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Explore Products',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+                  ),
+                  Obx(
+                    () => Text(
+                      '${controller.filteredProducts.length} produk',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                ],
               ),
-
               const SizedBox(height: 16),
-
               Obx(() {
                 if (controller.isLoading.value && controller.products.isEmpty) {
                   return const ProductGridShimmer(itemCount: 4);
@@ -293,10 +305,32 @@ class HomeView extends GetView<HomeController> {
                 final products = controller.filteredProducts;
 
                 if (products.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Padding(
-                      padding: EdgeInsets.all(30),
-                      child: Text('No products found.'),
+                      padding: const EdgeInsets.all(30),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.search_off_rounded,
+                            size: 56,
+                            color: Colors.grey,
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Produk tidak ditemukan',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Coba kata kunci atau filter yang berbeda.',
+                            textAlign: TextAlign.center,
+                          ),
+                          TextButton(
+                            onPressed: controller.resetFilters,
+                            child: const Text('Reset pencarian dan filter'),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 }
@@ -305,7 +339,6 @@ class HomeView extends GetView<HomeController> {
                   children: [
                     if (controller.isLoading.value)
                       const LinearProgressIndicator(),
-
                     GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
@@ -321,7 +354,7 @@ class HomeView extends GetView<HomeController> {
                         final product = products[index];
 
                         return Obx(() {
-                          final isFavorite = controller.isFavorite(product.id);
+                          final favorite = controller.isFavorite(product.id);
 
                           return ProductCard(
                             title: product.title,
@@ -329,20 +362,12 @@ class HomeView extends GetView<HomeController> {
                             price: product.formattedPrice,
                             rating: product.rating,
                             imageUrl: product.imageUrl,
-                            isFavorite: isFavorite,
-                            onTap: () {
-                              controller.openDetail(product);
-                            },
-                            onAddToCart: () {
-                              controller.cartController.addItem(
-                                product: product,
-                                quantity: 1,
-                                size: 'Default',
-                              );
-                            },
-                            onToggleFavorite: () {
-                              controller.toggleFavorite(product.id);
-                            },
+                            isFavorite: favorite,
+                            onTap: () => controller.openDetail(product),
+                            onAddToCart: () =>
+                                controller.showSizeSelector(product),
+                            onToggleFavorite: () =>
+                                controller.toggleFavorite(product.id),
                           );
                         });
                       },
